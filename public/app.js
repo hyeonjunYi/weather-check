@@ -104,7 +104,7 @@ function renderWarnings(){
   const expanded = more.getAttribute('aria-expanded') === 'true';
   $('additionalWarnings').hidden = expanded;
   more.setAttribute('aria-expanded', String(!expanded));
-  more.textContent = expanded ? '더보기 (전체 ' + items.length + '건)' : '접기 (3건만 보기)';
+  more.textContent = expanded ? '더보기 (전체 ' + items.length + '건)' : '간략히 보고';
  };
 
 }
@@ -143,8 +143,6 @@ function renderHourly(d, now = new Date()) {
  const rows = hourlyWindow(d.hourly.time, hourlyExpanded, now);
  $('hourly').innerHTML=rows.map(({time,index:j})=>'<tr data-hour="'+escape(time)+'"'+(time===highlighted?' class="current-hour" aria-current="time"':'')+'><td>'+escape(time.slice(11))+'</td><td>'+escape(label(d.hourly.weather_code?.[j]))+'</td><td>'+num(d.hourly.temperature_2m?.[j],'℃')+'</td><td>'+num(d.hourly.precipitation_probability?.[j],'%')+'</td><td>'+num(d.hourly.precipitation?.[j],'mm')+'</td><td>'+num(d.hourly.wind_speed_10m?.[j],'m/s')+'</td></tr>').join('') || '<tr><td colspan="6">해당 시간대 자료 없음</td></tr>';
  const {hour}=seoulClock(now);
- $('hourlyRange').textContent=hourlyExpanded ? '한국시간 기준 오늘 전체 예보입니다.' : '현재 시각 전 3시간부터 후 5시간까지 · '+String(Math.max(0,hour-3)).padStart(2,'0')+'~'+String(Math.min(23,hour+5)).padStart(2,'0')+'시 (오늘 범위)';
- $('hourlyRange').textContent += ' · 왼쪽 표시선은 현재 시각을 분 단위로 나타냅니다.';
  requestAnimationFrame(()=>positionTimeMarker(now));
  $('hourlyToggle').hidden=false;
  $('hourlyToggle').setAttribute('aria-expanded',String(hourlyExpanded));
@@ -177,19 +175,14 @@ async function loadTides(){
 $('date').textContent=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'full'}).format(new Date());
 const WEATHER_CACHE = 'gyeryong-weather-v2';
 let weatherData = null, weatherLabel = '', warningLabel = '특보 조회 중', loading = false;
-let weatherLines = [];
 function renderWeather(d) {
- const lines = [];
  const c=d.current,k=c.time.slice(0,10),i=d.daily.time.indexOf(k),day=d.daily;const items=[['체감온도',num(c.apparent_temperature,'℃')],['습도',num(c.relative_humidity_2m,'%')],['풍속',num(c.wind_speed_10m,'m/s')],['순간풍속',num(c.wind_gusts_10m,'m/s')],['오늘 최저 / 최고',num(day.temperature_2m_min[i])+' / '+num(day.temperature_2m_max[i])+'℃'],['오늘 예상 강수',num(day.precipitation_sum[i],'mm')]];
  $('temperature').innerHTML=escape(num(c.temperature_2m))+'<small>℃</small>';$('condition').textContent=label(c.weather_code);$('weatherTime').textContent='모델 자료 기준 '+c.time.replace('T',' ')+' KST';$('metrics').innerHTML=items.map(([t,v])=>'<div class="metric"><span>'+t+'</span><strong>'+escape(v)+'</strong></div>').join('');
- renderHourly(d);lines.push('날씨: '+label(c.weather_code)+', '+num(c.temperature_2m,'℃')+', 습도 '+num(c.relative_humidity_2m,'%')+', 풍속 '+num(c.wind_speed_10m,'m/s'),'날씨 기준: '+c.time+' KST / Open-Meteo 모델 기반');
- weatherLines = lines;
+ renderHourly(d);
 }
 function updateStatus() {
  $('status').textContent = [weatherLabel, warningLabel].filter(Boolean).join(' / ');
- $('summary').value = ['계룡시 기상 상황 (참고용)', ...weatherLines,
-  '날씨 조회 상태: '+weatherLabel, '기상특보: '+warningLabel,
-  '특보 원문: https://www.weather.go.kr/w/special-report/overall.do'].join('\n');
+
 }
 function acceptWeather(data, source) {
  if (!isTodayWeather(data)) return false;
@@ -203,8 +196,8 @@ function acceptWeather(data, source) {
  return true;
 }
 function clearWeather(message) {
- hourlyExpanded=false; $('hourlyMarker').hidden=true; $('hourlyTrack').hidden=true; $('hourlyToggle').hidden=true; $('hourlyRange').textContent='';
- weatherData = null; weatherLines = ['날씨: '+message];
+ hourlyExpanded=false; $('hourlyMarker').hidden=true; $('hourlyTrack').hidden=true; $('hourlyToggle').hidden=true;
+ weatherData = null;
  $('temperature').innerHTML='—<small>℃</small>';
  $('condition').textContent=message;
  $('weatherTime').textContent='자료 기준시각 —';
@@ -265,9 +258,7 @@ async function load() {
  }
 }
 $('refresh').textContent='지금 조회하기';
-const notice = document.querySelector('main > .notice');
-if (notice) notice.textContent='날씨는 Open-Meteo에서 직접 조회합니다. 조회 중이거나 실패하면 오늘의 이전 자료를 기준시각과 함께 표시합니다. 기상특보·산불경보·조석은 각 기관 자료를 표시합니다.';
-$('refresh').onclick=()=>{load();loadTides();loadForest()};$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('summary').value);$('copy').textContent='복사 완료';setTimeout(()=>$('copy').textContent='요약 복사',1500)}catch{$('summary').focus();$('summary').select();$('status').textContent='요약문을 선택했습니다. Ctrl+C로 복사하세요.'}};load();loadTides();loadForest();
+$('refresh').onclick=()=>{load();loadTides();loadForest()};load();loadTides();loadForest();
 
 $('tideRefresh').onclick=loadTides;
 
