@@ -104,7 +104,7 @@ function renderWarnings(){
   const expanded = more.getAttribute('aria-expanded') === 'true';
   $('additionalWarnings').hidden = expanded;
   more.setAttribute('aria-expanded', String(!expanded));
-  more.textContent = expanded ? '더보기 (전체 ' + items.length + '건)' : '간략히 보고';
+  more.textContent = expanded ? '더보기 (전체 ' + items.length + '건)' : '간략히 보기';
  };
 
 }
