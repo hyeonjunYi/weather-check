@@ -3,9 +3,9 @@ const koreaDate = () => new Intl.DateTimeFormat('sv-SE', {
  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'
 }).format(new Date());
 
-async function requestJson(url) {
+async function requestJson(url, timeoutMs = 8000) {
  const controller = new AbortController();
- const timeout = setTimeout(() => controller.abort(), 8000);
+ const timeout = setTimeout(() => controller.abort(), timeoutMs);
  try {
   const response = await fetch(url, {cache:'no-store', signal:controller.signal});
   if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -14,7 +14,10 @@ async function requestJson(url) {
 }
 
 async function getSnapshot(name) {
- const data = await requestJson('data/' + name + '.json');
+ const githubPages = location.hostname.endsWith('.github.io');
+ const data = githubPages
+  ? await requestJson('data/' + name + '.json')
+  : await requestJson('/.netlify/functions/' + name, 35000);
  const timestamp = Date.parse(data.retrievedAt);
  if (!Number.isFinite(timestamp) || Date.now() - timestamp > 7200000) {
   throw new Error('게시 자료 갱신 지연');
@@ -230,7 +233,7 @@ async function load() {
     ? '특보 표 수신 · 수집 '+fmt(snapshot.retrievedAt) : '특보 확인 불가';
    renderWarnings();
    if (!liveOK && snapshot.weather?.status === 'ok') {
-    postedOK = acceptWeather(snapshot.weather.data, '게시 날씨 표시 · 직접 조회 중');
+    postedOK = acceptWeather(snapshot.weather.data, '수집 날씨 표시 · 직접 조회 중');
    }
   } catch (error) {
    warningData = {status:'error',items:[]};
@@ -253,7 +256,7 @@ async function load() {
   // Each task renders immediately; wait here only to unlock the refresh button.
   await Promise.allSettled([postedTask, liveTask]);
   if (!liveOK) {
-   if (weatherData) weatherLabel = (postedOK ? '게시 날씨 사용' : '이전 날씨 유지')+' · 직접 조회 실패'+(liveError ? ' ('+liveError+')' : '');
+   if (weatherData) weatherLabel = (postedOK ? '수집 날씨 사용' : '이전 날씨 유지')+' · 직접 조회 실패'+(liveError ? ' ('+liveError+')' : '');
    else { clearWeather('날씨 조회 실패'); weatherLabel = '오늘 날씨 미확인'+(liveError ? ' · '+liveError : ''); }
   }
   updateStatus();
@@ -263,7 +266,7 @@ async function load() {
 }
 $('refresh').textContent='지금 조회하기';
 const notice = document.querySelector('main > .notice');
-if (notice) notice.textContent='날씨는 Open-Meteo에서 직접 조회합니다. 조회 중이거나 실패하면 오늘의 이전 자료를 기준시각과 함께 표시합니다. 기상특보·산불경보·조석은 GitHub에 게시된 자료입니다.';
+if (notice) notice.textContent='날씨는 Open-Meteo에서 직접 조회합니다. 조회 중이거나 실패하면 오늘의 이전 자료를 기준시각과 함께 표시합니다. 기상특보·산불경보·조석은 각 기관 자료를 표시합니다.';
 $('refresh').onclick=()=>{load();loadTides();loadForest()};$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('summary').value);$('copy').textContent='복사 완료';setTimeout(()=>$('copy').textContent='요약 복사',1500)}catch{$('summary').focus();$('summary').select();$('status').textContent='요약문을 선택했습니다. Ctrl+C로 복사하세요.'}};load();loadTides();loadForest();
 
 $('tideRefresh').onclick=loadTides;
@@ -273,11 +276,18 @@ async function loadForest(){
  try{const d=await getSnapshot('forest');const i=['관심','주의','경계','심각'].indexOf(d.stage);if(d.status!=='ok'||i<0||!Array.isArray(d.items))throw Error();
  $('forestStageText').textContent=d.stage;$('forestStageText').setAttribute('fill',['#2769b4','#8a6500','#bc5200','#bf1420'][i]);$('forestNeedle').setAttribute('transform','rotate('+[-67.5,-22.5,22.5,67.5][i]+' 120 125)');$('forestNeedle').setAttribute('visibility','visible');
  $('forestStatus').textContent='산림청 · '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(d.retrievedAt))+' 조회 ↗';
- const detail='산불경보수준 '+d.stage+' · '+d.items.map(x=>x.area+' / 발령 '+x.announced).join('; ')+' · 조회 '+fmt(d.retrievedAt)+' · GitHub 게시 자료';$('forestWidget').setAttribute('title',detail);$('forestWidget').setAttribute('aria-label',detail+' · 산림청 원문 새 창');
+ const detail='산불경보수준 '+d.stage+' · '+d.items.map(x=>x.area+' / 발령 '+x.announced).join('; ')+' · 조회 '+fmt(d.retrievedAt)+'';$('forestWidget').setAttribute('title',detail);$('forestWidget').setAttribute('aria-label',detail+' · 산림청 원문 새 창');
  }catch{$('forestStageText').textContent='미확인';$('forestStatus').textContent='조회 실패 · 원문 확인 ↗';$('forestWidget').setAttribute('title','자동 조회 실패 · 산림청 원문에서 확인하세요.');$('forestWidget').setAttribute('aria-label','산불경보수준 미확인 · 산림청 원문 새 창')}
 }
 
-setInterval(()=>{if(document.visibilityState==='visible')loadForest()},5*60*1000);
+let lastRefresh = Date.now();
+function refreshVisiblePage() {
+ if (document.hidden || Date.now() - lastRefresh < 300000) return;
+ lastRefresh = Date.now();
+ load(); loadForest(); loadTides();
+}
+setInterval(refreshVisiblePage, 30000);
+document.addEventListener('visibilitychange', refreshVisiblePage);
 
 $('hourlyToggle').onclick=()=>{hourlyExpanded=!hourlyExpanded;if(weatherData)renderHourly(weatherData)};
 
