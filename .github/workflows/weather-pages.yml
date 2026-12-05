@@ -32,7 +32,22 @@ jobs:
           node-version: '22'
       - uses: actions/configure-pages@v5
       - name: 공개 기상 자료 수집
+        if: ${{ vars.WEATHER_LIVE_URL == '' }}
         run: node scripts/collect.cjs
+      - name: 기존 주소에서 실시간 페이지로 연결
+        env:
+          LIVE_SITE: ${{ vars.WEATHER_LIVE_URL }}
+        if: ${{ vars.WEATHER_LIVE_URL != '' }}
+        run: |
+          python - <<'PYTHON'
+          import html, os, pathlib, urllib.parse
+          url = os.environ["LIVE_SITE"].strip()
+          parsed = urllib.parse.urlsplit(url)
+          if parsed.scheme != "https" or not (parsed.hostname or "").endswith(".netlify.app"):
+              raise ValueError("Netlify HTTPS 주소를 입력하세요")
+          target = html.escape(url, quote=True)
+          pathlib.Path("public/index.html").write_text(f'<!doctype html><html lang="ko"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={target}"><title>계룡 날씨</title><a href="{target}">계룡 날씨 조회 열기</a></html>')
+          PYTHON
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
